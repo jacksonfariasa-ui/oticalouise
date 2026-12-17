@@ -30,6 +30,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraPending, setCameraPending] = useState(false);
+  const [tracking, setTracking] = useState<"loading" | "ready" | "manual">("loading");
   const [status, setStatus] = useState("Ative a câmera ou envie uma foto frontal.");
   const [capture, setCapture] = useState<Capture | null>(null);
   const [live, setLive] = useState<{ geometry: EyeGeometry; width: number; height: number } | null>(
@@ -56,6 +57,8 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
     cameraGeneration.current++;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
+    if (video.current) video.current.srcObject = null;
+    setLive(null);
     setCameraOn(false);
     setCameraPending(false);
   }
@@ -91,7 +94,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!cameraOn || step !== 2) return;
+    if (!cameraOn || step !== 2 || tracking !== "ready") return;
     let cancelled = false,
       frame = 0,
       last = 0,
@@ -120,7 +123,9 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
           );
         } catch {
           setLive(null);
-          setStatus("Rastreamento indisponível. Envie uma foto para ajustar manualmente.");
+          setTracking("manual");
+          setStatus("Câmera ativa, mas o rastreamento está indisponível. Capture a foto e ajuste todos os pontos manualmente.");
+          return;
         }
       }
       frame = requestAnimationFrame(tick);
@@ -130,48 +135,69 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [cameraOn, step]);
+  }, [cameraOn, step, tracking]);
 
   async function startCamera(nextFacing = facing) {
     stopCamera();
-    setLive(null);
+    setTracking("loading");
     setStatus("Solicitando câmera…");
     const generation = cameraGeneration.current;
     setCameraPending(true);
     let pending: MediaStream | null = null;
     try {
-      pending = await navigator.mediaDevices.getUserMedia({
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus("Este navegador não disponibiliza a câmera. Abra o site em HTTPS no Chrome ou Safari, ou envie uma foto frontal.");
+        return;
+      }
+      const constraints: MediaStreamConstraints = {
         video: {
           facingMode: { ideal: nextFacing },
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
         audio: false,
-      });
+      };
+      try {
+        pending = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (error) {
+        if (!(error instanceof DOMException) || error.name !== "OverconstrainedError") throw error;
+        pending = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
       if (!alive.current || generation !== cameraGeneration.current) {
         pending.getTracks().forEach((t) => t.stop());
         return;
       }
       stream.current = pending;
-      if (video.current) {
-        video.current.srcObject = pending;
-        await video.current.play();
-      }
+      if (!video.current) throw new Error("A tela de captura foi fechada.");
+      video.current.srcObject = pending;
+      await video.current.play();
       if (!alive.current || generation !== cameraGeneration.current) {
         pending.getTracks().forEach((t) => t.stop());
         return;
       }
       setCameraOn(true);
+      setCameraPending(false);
       setStatus("Carregando rastreamento facial…");
-      await engine();
+      try {
+        await engine();
+        if (alive.current && generation === cameraGeneration.current) setTracking("ready");
+      } catch {
+        if (!alive.current || generation !== cameraGeneration.current) return;
+        setTracking("manual");
+        setStatus("Câmera ativa, mas o rastreamento está indisponível. Capture a foto e ajuste todos os pontos manualmente.");
+      }
     } catch (error) {
       pending?.getTracks().forEach((t) => t.stop());
       if (!alive.current || generation !== cameraGeneration.current) return;
       stopCamera();
       setStatus(
         error instanceof DOMException && error.name === "NotAllowedError"
-          ? "Permissão de câmera negada. Autorize no navegador ou envie uma foto frontal."
-          : "Câmera ou rastreamento indisponível. Você pode enviar uma foto frontal e ajustar os pontos.",
+          ? "Permissão de câmera negada. Autorize a câmera nas permissões deste site. Se estiver na prévia, abra o site em uma nova aba e tente novamente."
+          : error instanceof DOMException && error.name === "NotFoundError"
+            ? "Nenhuma câmera encontrada. Conecte uma câmera ou envie uma foto frontal."
+            : error instanceof DOMException && error.name === "NotReadableError"
+              ? "A câmera está ocupada ou bloqueada pelo dispositivo. Feche outros aplicativos que usam a câmera e tente novamente."
+              : "Não foi possível iniciar a câmera. Tente novamente ou envie uma foto frontal.",
       );
     } finally {
       if (alive.current && generation === cameraGeneration.current) setCameraPending(false);
@@ -181,7 +207,8 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
   function freeze() {
     const v = video.current,
       current = liveRef.current;
-    if (!v || !current || !alignment(current.geometry, current.width, current.height)) {
+    if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight ||
+      (tracking !== "manual" && (!current || !alignment(current.geometry, current.width, current.height)))) {
       setCountdown(null);
       setStatus("A captura foi interrompida. Alinhe novamente o rosto.");
       return;
@@ -192,7 +219,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
     canvas.height = Math.round(v.videoHeight * scale);
     canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
     const g = Object.fromEntries(
-      Object.entries(current.geometry).map(([key, value]) => [
+      Object.entries(current?.geometry ?? defaultGeometry(v.videoWidth, v.videoHeight)).map(([key, value]) => [
         key,
         value === null
           ? null
@@ -210,6 +237,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
     stopCamera();
     setCountdown(null);
     setConfirmed(false);
+    if (tracking === "manual") setStatus("Os pontos iniciais são apenas guias. Posicione todos manualmente antes de confirmar as medidas.");
     setStep(3);
   }
   function takePhoto() {
@@ -398,7 +426,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
                     muted
                     playsInline
                     aria-label="Câmera para medição"
-                    className="h-full w-full object-contain"
+                    className="absolute inset-0 h-full w-full object-contain"
                   />
                   {live && (
                     <PupilOverlay
@@ -435,7 +463,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
                     onClick={() => void startCamera()}
                   >
                     <Camera className="h-4 w-4" />
-                    Ativar câmera
+                    {cameraPending ? "Solicitando câmera…" : "Ativar câmera"}
                   </Button>
                   <Button
                     disabled={cameraPending || !cameraOn || countdown !== null}
@@ -480,7 +508,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
                 </label>
                 <Button
                   className="min-h-12 w-full"
-                  disabled={!cameraOn || !aligned || countdown !== null || photoBusy}
+                  disabled={!cameraOn || (!aligned && tracking !== "manual") || countdown !== null || photoBusy}
                   onClick={takePhoto}
                 >
                   Capturar Medida
