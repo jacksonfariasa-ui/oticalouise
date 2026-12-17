@@ -129,7 +129,7 @@ export function FiscalConfig() {
               {g.campos.map((c) => (
                 <label key={c.k}>
                   <span className="text-xs font-medium text-muted-foreground">{c.label}</span>
-                  <input type={c.tipo ?? "text"} value={String(f[c.k] ?? "")} placeholder={c.ph} autoComplete="off" onChange={(e) => set(c.k, e.target.value)} className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm" />
+                  <input aria-label={c.label} type={c.tipo ?? "text"} value={String(f[c.k] ?? "")} placeholder={c.ph} autoComplete="off" onChange={(e) => set(c.k, e.target.value)} className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm" />
                   {c.dica && <span className="mt-1 block text-[11px] text-muted-foreground">{c.dica}</span>}
                 </label>
               ))}

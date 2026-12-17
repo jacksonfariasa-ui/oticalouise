@@ -89,11 +89,10 @@ export const consultarNota = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { ref: string }) => d)
   .handler(async ({ data }) => {
-    const atual = await carregar();
-    const { db } = atual;
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: n } = await db.from("notas_fiscais").select("tipo,ambiente").eq("ref", data.ref).maybeSingle();
     if (!n) throw new Error("Nota não encontrada.");
-    const { base, auth } = n.ambiente === atual.ambiente ? atual : await carregar(n.ambiente);
+    const { base, auth } = await carregar(n.ambiente);
     const r = await fetch(`${base}/v2/${n.tipo}/${data.ref}?completa=0`, { headers: { Authorization: auth } });
     const upd = extrair(base, (await r.json().catch(() => ({}))) as Record<string, unknown>);
     await db.from("notas_fiscais").update(upd).eq("ref", data.ref);
@@ -110,11 +109,10 @@ export const cancelarNota = createServerFn({ method: "POST" })
     const { data: pode } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
     const { data: ger } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "gerente" });
     if (!pode && !ger) throw new Error("Só administradores e gerentes podem cancelar notas.");
-    const atual = await carregar();
-    const { db } = atual;
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: n } = await db.from("notas_fiscais").select("tipo,ambiente").eq("ref", data.ref).maybeSingle();
     if (!n) throw new Error("Nota não encontrada.");
-    const { base, auth } = n.ambiente === atual.ambiente ? atual : await carregar(n.ambiente);
+    const { base, auth } = await carregar(n.ambiente);
     const r = await fetch(`${base}/v2/${n.tipo}/${data.ref}`, { method: "DELETE", headers: { Authorization: auth, "Content-Type": "application/json" }, body: JSON.stringify({ justificativa: data.justificativa }) });
     const upd = extrair(base, (await r.json().catch(() => ({}))) as Record<string, unknown>);
     if (upd.status === "cancelado") await db.from("notas_fiscais").update({ status: "cancelado", mensagem: upd.mensagem }).eq("ref", data.ref);

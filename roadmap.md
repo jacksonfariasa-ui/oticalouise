@@ -6,6 +6,7 @@
 
 # Focus NFe authentication
 - [x] Confirm the provider errors, saved environment and current Basic Auth construction without exposing credentials.
-- [ ] Separate homologation/production tokens and preserve the existing credential only in its selected environment.
-- [ ] Correct host selection for historical notes and add a no-issuance connection test.
-- [ ] Run focused tests and verify the fiscal configuration flow.
+- [x] Separate homologation/production tokens and preserve the existing credential only in its selected environment.
+- [x] Correct host selection for historical notes and add a no-issuance connection test.
+- [x] Run focused tests and verify the fiscal configuration flow.
+- [ ] Owner must supply valid Focus NFe credentials for each environment; the saved production credential is still rejected by Focus NFe.
