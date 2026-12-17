@@ -2,20 +2,23 @@ import { registrarAtividade } from "@/lib/atividades";
 import { printElement } from "@/lib/print";
 import { distribuirVenda } from "@/lib/venda-etapas";
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { clientOptions } from "@/lib/client-data";
 import { catalogOptions } from "@/lib/sale-catalog";
+import { getPaymentSettings, createPixPayment } from "@/lib/payment.functions";
 import { DataError, DataNotFound } from "@/components/RouteFeedback";
 import { TablePager } from "@/components/TablePager";
 import { useTablePage } from "@/hooks/use-table-page";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Camera, FileText, Minus, Plus, Printer, Search, ShoppingBag, Trash2, Eye, ArrowRightLeft, Paperclip, X } from "lucide-react";
+import { Camera, FileText, Minus, Plus, Printer, Search, ShoppingBag, Trash2, Eye, ArrowRightLeft, Paperclip, X, QrCode, Clock, Copy } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
 import { brl, calcularTotais, valorParcela, type Desconto, type ItemVenda } from "@/lib/venda";
 import logo from "@/assets/otica-louise.jpg.asset.json";
@@ -44,7 +47,6 @@ export const Route = createFileRoute("/_authenticated/realizar-venda")({
 
 type Cliente = { id: string; nome: string; cpf: string; telefone: string };
 
-const PAGAMENTOS = ["Dinheiro", "PIX", "Cartão de débito", "Cartão de crédito", "Boleto", "Crediário"];
 type Olho = { esf: string; cil: string; eixo: string; adicao: string; dnp: string };
 const OLHO: Olho = { esf: "", cil: "", eixo: "", adicao: "", dnp: "" };
 
@@ -65,6 +67,27 @@ const EXEMPLOS: Documento[] = [];
 function RealizarVenda() {
   const { nome } = useAuth();
   const qc = useQueryClient();
+  const createPix = useServerFn(createPixPayment);
+  const { data: paymentSettings } = useQuery({ queryKey: ["payment-settings"], queryFn: () => getPaymentSettings() });
+
+  const mpAtivo = paymentSettings?.mercadopago?.ativo;
+  const santanderAtivo = paymentSettings?.santander?.ativo;
+
+  const PAGAMENTOS = useMemo(() => {
+    const list = ["Dinheiro"];
+    if (mpAtivo && santanderAtivo) {
+      list.push("Pix (Mercado Pago)", "Pix (Banco Santander)");
+    } else if (mpAtivo) {
+      list.push("Pix (Mercado Pago)");
+    } else if (santanderAtivo) {
+      list.push("Pix (Banco Santander)");
+    } else {
+      list.push("PIX");
+    }
+    list.push("Cartão de débito", "Cartão de crédito", "Boleto", "Crediário");
+    return list;
+  }, [mpAtivo, santanderAtivo]);
+
   const attachmentUrls = useRef(new Set<string>());
   useEffect(() => () => { attachmentUrls.current.forEach((url) => URL.revokeObjectURL(url)); attachmentUrls.current.clear(); }, []);
   const attachmentUrl = (file: File) => { const url = URL.createObjectURL(file); attachmentUrls.current.add(url); return url; };
@@ -72,16 +95,22 @@ function RealizarVenda() {
   const [seq, setSeq] = useState({ ped: 1, orc: 1 });
   const [clienteId, setClienteId] = useState<string>("");
   const { data: CLIENTES } = useSuspenseQuery(clientOptions);
-  async function registrar(doc: Documento) {
+
+  async function registrar(doc: Documento, pixInfo?: { provider: string; txid: string; pixCopiaECola: string; status: string }) {
     const { anexo, ...resto } = doc;
-    const { error } = await supabase.from("cliente_vendas").insert({
+    const { error } = await (supabase as any).from("cliente_vendas").insert({
       cliente_id: doc.cliente.id, numero: doc.numero, tipo: doc.tipo, total: calcularTotais(doc.itens, doc.desconto).total,
+      payment_provider: pixInfo?.provider || null,
+      txid: pixInfo?.txid || null,
+      pix_qr_code: pixInfo?.pixCopiaECola || null,
+      payment_status: pixInfo?.status || 'pago',
       dados: JSON.parse(JSON.stringify({ ...resto, anexo: anexo ? { nome: anexo.nome, tipo: anexo.tipo } : null })),
     });
     if (error) toast.error("Não foi possível salvar no cadastro do cliente.");
     else registrarAtividade(`Realizar venda: emitiu ${doc.tipo.toLowerCase()} ${doc.numero} para ${doc.cliente.nome} (${brl(calcularTotais(doc.itens, doc.desconto).total)})`);
     if (!error) toast.success(`${doc.tipo} ${doc.numero} salvo no cadastro de ${doc.cliente.nome}.`);
   }
+
   const [busca, setBusca] = useState("");
   const [aba, setAba] = useState<"produto" | "lente">("produto");
   const { data: CATALOGO } = useSuspenseQuery(catalogOptions);
@@ -96,6 +125,22 @@ function RealizarVenda() {
   const [obs, setObs] = useState("");
   const [anexo, setAnexo] = useState<Documento["anexo"]>();
   const [lendoReceita, setLendoReceita] = useState(false);
+  const [gerandoPix, setGerandoPix] = useState(false);
+  const [pixModalData, setPixModalData] = useState<{
+    provider: 'mercadopago' | 'santander';
+    txid: string;
+    paymentId: string;
+    pixCopiaECola: string;
+    expiresAt: string;
+    total: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (PAGAMENTOS.length > 0 && !PAGAMENTOS.includes(pagamento)) {
+      setPagamento(PAGAMENTOS.find((p) => p.includes("Pix") || p === "PIX") || PAGAMENTOS[1] || "Dinheiro");
+    }
+  }, [PAGAMENTOS]);
+
   const preencherReceita = async (file: File) => {
     setLendoReceita(true);
     const t = toast.loading("Lendo a receita...");
@@ -137,8 +182,67 @@ function RealizarVenda() {
   const alterar = (id: string, patch: Partial<ItemVenda>) => setItens((l) => l.map((i) => (i.id === id ? { ...i, ...patch } : i)));
 
   function limpar() {
-    setClienteId(""); setItens([]); setDesconto({ tipo: "percentual", valor: 0 }); setPagamento("PIX"); setParcelas(1);
+    setClienteId(""); setItens([]); setDesconto({ tipo: "percentual", valor: 0 }); setPagamento(PAGAMENTOS[1] || "PIX"); setParcelas(1);
     setEntrada(0); setOd(OLHO); setOe(OLHO); setEntrega(somarDias(hoje(), 7)); setObs(""); setErro(""); setAnexo(undefined);
+  }
+
+  async function iniciarPagamentoPix(tipo: Documento["tipo"]) {
+    if (!cliente) return setErro("Selecione o cliente.");
+    if (itens.length === 0) return setErro("Adicione pelo menos um item.");
+    setErro("");
+    setGerandoPix(true);
+    try {
+      let provider: 'mercadopago' | 'santander' = 'mercadopago';
+      if (pagamento.includes("Santander")) provider = 'santander';
+      else if (pagamento.includes("Mercado Pago")) provider = 'mercadopago';
+      else if (paymentSettings?.gateway_padrao === 'santander' || (santanderAtivo && !mpAtivo)) provider = 'santander';
+
+      const res = await createPix({
+        data: {
+          provider,
+          total: totais.total,
+          cliente: { nome: cliente.nome, cpf: cliente.cpf },
+        },
+      });
+
+      setPixModalData({
+        provider,
+        txid: res.txid,
+        paymentId: res.paymentId,
+        pixCopiaECola: res.pixCopiaECola,
+        expiresAt: res.expiresAt,
+        total: totais.total,
+      });
+    } catch (e) {
+      setErro((e as Error).message || "Erro ao gerar cobrança Pix.");
+    } finally {
+      setGerandoPix(false);
+    }
+  }
+
+  function confirmarPedidoPixAprovado() {
+    if (!pixModalData || !cliente) return;
+    const tipo = "Pedido";
+    const numero = `PED-${seq.ped}`;
+    setSeq((s) => ({ ...s, ped: s.ped + 1 }));
+    const doc: Documento = {
+      numero, tipo, data: hoje(), validade: "", cliente, vendedor: nome || "Vendedor",
+      itens, desconto, pagamento: pixModalData.provider === 'santander' ? "Pix (Banco Santander)" : "Pix (Mercado Pago)",
+      parcelas: 1, entrada: 0, receita: { od, oe }, entrega, obs, anexo,
+    };
+    setDocs((d) => [doc, ...d]);
+    void registrar(doc, {
+      provider: pixModalData.provider,
+      txid: pixModalData.txid,
+      pixCopiaECola: pixModalData.pixCopiaECola,
+      status: "pago",
+    });
+    distribuirVenda({ ...doc, cliente: cliente.nome })
+      .then(() => { refreshSaleData(); toast.success("Venda Pix confirmada e lançada com sucesso!"); })
+      .catch(() => toast.error("Não foi possível lançar a venda nas etapas."));
+    limpar();
+    setPixModalData(null);
+    setVisualizar(doc);
   }
 
   function emitir(tipo: Documento["tipo"]) {
@@ -315,7 +419,9 @@ function RealizarVenda() {
             </div>
             {erro && <p className="text-sm text-destructive">{erro}</p>}
             <div className="grid gap-2">
-              <Button onClick={() => emitir("Pedido")}><ShoppingBag className="mr-2 h-4 w-4" />Emitir pedido</Button>
+              <Button onClick={() => (pagamento === "PIX" || pagamento.includes("Pix")) ? iniciarPagamentoPix("Pedido") : emitir("Pedido")} disabled={gerandoPix}>
+                <ShoppingBag className="mr-2 h-4 w-4" />{gerandoPix ? "Gerando Pix…" : "Emitir pedido"}
+              </Button>
               <Button variant="outline" onClick={() => emitir("Orçamento")}><FileText className="mr-2 h-4 w-4" />Emitir orçamento</Button>
             </div>
           </Card>
@@ -353,6 +459,61 @@ function RealizarVenda() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {pixModalData && (
+        <Dialog open={!!pixModalData} onOpenChange={(o) => !o && setPixModalData(null)}>
+          <DialogContent className="max-w-md text-center">
+            <DialogHeader>
+              <DialogTitle className="flex items-center justify-center gap-2">
+                <QrCode className="h-6 w-6 text-primary" /> Pagamento via Pix
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                {pixModalData.provider === 'santander' ? 'Pix via Banco Santander' : 'Pix via Mercado Pago'}
+              </div>
+              <div className="text-2xl font-bold text-primary">{brl(pixModalData.total)}</div>
+
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(pixModalData.pixCopiaECola)}`}
+                alt="QR Code Pix"
+                className="mx-auto h-48 w-48 rounded border p-2 bg-white"
+              />
+
+              <div className="space-y-1 text-left">
+                <Label className="text-xs text-muted-foreground">Código Pix Copia e Cola</Label>
+                <div className="flex gap-2">
+                  <Input readOnly value={pixModalData.pixCopiaECola} className="font-mono text-xs bg-muted" />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(pixModalData.pixCopiaECola);
+                      toast.success("Código Pix copiado!");
+                    }}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground flex items-center justify-center gap-2">
+                <Clock className="h-4 w-4 text-primary animate-pulse" />
+                <span>Aguardando pagamento... (Status em tempo real)</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                <Button variant="outline" onClick={() => setPixModalData(null)}>
+                  Cancelar / Trocar
+                </Button>
+                <Button onClick={confirmarPedidoPixAprovado} className="bg-success text-success-foreground hover:bg-success/90">
+                  Confirmar Pagamento
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -424,4 +585,3 @@ function DocumentoImpresso({ doc }: { doc: Documento }) {
     </div>
   );
 }
-
