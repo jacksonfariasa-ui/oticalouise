@@ -4,6 +4,12 @@
 - [x] Fix resource cleanup and redundant work.
 - [x] Verify regression tests and authenticated desktop/mobile navigation.
 
+# Pupilômetro Virtual
+- [x] Preserve the current visual design and add searchable records with DP, DNP, height and marked-photo viewing.
+- [x] Implement local face/iris tracking, camera switching, countdown, photo fallback and calibration modes.
+- [x] Add draggable measurement references, zoom and mandatory operator review before persistent saving.
+- [x] Verify 50 tests, desktop/mobile photo flows, persistent save/view/delete and simulated live-camera capture.
+
 # Focus NFe authentication
 - [x] Confirm the provider errors, saved environment and current Basic Auth construction without exposing credentials.
 - [x] Separate homologation/production tokens and preserve the existing credential only in its selected environment.

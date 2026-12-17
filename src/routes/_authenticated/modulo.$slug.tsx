@@ -13,9 +13,13 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { findLabel } from "@/lib/nav";
 import { MODULES, type Mod } from "@/lib/modules";
+import { clientOptions } from "@/lib/client-data";
+import { PUPIL_KEY, type PupilRecord } from "@/lib/pupilometro";
 const Relatorios = lazy(() => import("@/components/Relatorios").then((module) => ({ default: module.Relatorios })));
+const Pupilometro = lazy(() => import("@/components/Pupilometro").then((module) => ({ default: module.Pupilometro })));
 
 export const Route = createFileRoute("/_authenticated/modulo/$slug")({
+  validateSearch: (search: Record<string, unknown>): { q?: string } => ({ ...(typeof search["q"] === "string" && search["q"] ? { q: search["q"] } : {}) }),
   head: ({ params }) => {
     const t = `${findLabel(params.slug)} — Ótica Louise`;
     const d = MODULES[params.slug]?.desc ?? `Módulo ${findLabel(params.slug)} do sistema de gestão para óticas.`;
@@ -23,6 +27,10 @@ export const Route = createFileRoute("/_authenticated/modulo/$slug")({
   },
   loader: async ({ context, params }) => {
     if (params.slug === "relatorios") { await context.queryClient.ensureQueryData(reportOptions); return; }
+    if (params.slug === "pupilometro-virtual") {
+      await Promise.all([context.queryClient.ensureQueryData(savedListOptions<PupilRecord>(PUPIL_KEY, [])), context.queryClient.ensureQueryData(clientOptions)]);
+      return;
+    }
     const mod = MODULES[params.slug];
     if (mod) await context.queryClient.ensureQueryData(savedListOptions<Row>(`modulo:${findLabel(params.slug)}`, () => mod.linhas.map((row, i) => ({ _id: i, ...Object.fromEntries(mod.campos.map(([key], j) => [key, row[j] ?? ""])) }))));
   },
@@ -35,6 +43,7 @@ function Modulo() {
   const { slug } = Route.useParams();
   const mod = MODULES[slug];
   if (slug === "relatorios") return <Suspense fallback={<p className="py-8 text-muted-foreground">Carregando…</p>}><Relatorios /></Suspense>;
+  if (slug === "pupilometro-virtual") return <Suspense fallback={<p className="py-8 text-muted-foreground">Carregando pupilômetro…</p>}><Pupilometro /></Suspense>;
   if (!mod) {
     return (
       <div className="space-y-6">
