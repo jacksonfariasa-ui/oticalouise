@@ -151,7 +151,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
       }
       const constraints: MediaStreamConstraints = {
         video: {
-          facingMode: { ideal: nextFacing },
+          facingMode: nextFacing,
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
@@ -193,6 +193,8 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
       setStatus(
         error instanceof DOMException && error.name === "NotAllowedError"
           ? "Permissão de câmera negada. Autorize a câmera nas permissões deste site. Se estiver na prévia, abra o site em uma nova aba e tente novamente."
+          : error instanceof DOMException && error.name === "SecurityError"
+            ? "Câmera bloqueada pelo contexto de segurança. Abra o site em HTTPS em uma nova aba, fora da prévia, ou use Tirar foto / Enviar imagem."
           : error instanceof DOMException && error.name === "NotFoundError"
             ? "Nenhuma câmera encontrada. Conecte uma câmera ou envie uma foto frontal."
             : error instanceof DOMException && error.name === "NotReadableError"
@@ -207,13 +209,12 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
   function freeze() {
     const v = video.current,
       current = liveRef.current;
-    if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight ||
-      (tracking !== "manual" && (!current || !alignment(current.geometry, current.width, current.height)))) {
+    if (!v || !cameraOn || v.readyState < 2 || !v.videoWidth || !v.videoHeight) {
       setCountdown(null);
-      setStatus("A captura foi interrompida. Alinhe novamente o rosto.");
+      setStatus("A câmera ainda não está pronta. Aguarde a imagem antes de capturar.");
       return;
     }
-    const scale = Math.min(1, 960 / v.videoWidth);
+    const scale = 1;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(v.videoWidth * scale);
     canvas.height = Math.round(v.videoHeight * scale);
@@ -237,7 +238,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
     stopCamera();
     setCountdown(null);
     setConfirmed(false);
-    if (tracking === "manual") setStatus("Os pontos iniciais são apenas guias. Posicione todos manualmente antes de confirmar as medidas.");
+    if (!current || tracking !== "ready") setStatus("Os pontos iniciais são apenas guias. Posicione todos manualmente antes de confirmar as medidas.");
     setStep(3);
   }
   function takePhoto() {
@@ -260,10 +261,10 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
   async function upload(selected: File | undefined) {
     if (!selected) return;
     if (
-      !["image/jpeg", "image/png", "image/webp"].includes(selected.type) ||
+      !selected.type.startsWith("image/") ||
       selected.size > 10 * 1024 * 1024
     ) {
-      setStatus("Envie JPG, PNG ou WebP de até 10 MB.");
+      setStatus("Envie uma imagem de até 10 MB.");
       return;
     }
     stopCamera();
@@ -390,7 +391,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
               <label className="text-sm">
                 Modo de calibração{" "}
                 <select
@@ -406,7 +407,7 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
                   <option value="card">Cartão de referência 85,6 mm</option>
                 </select>
               </label>
-              <span className="text-sm font-medium">{name}</span>
+              <span className="min-w-0 break-words text-sm font-medium">{name}</span>
             </div>
             {mode === "card" && (
               <p className="text-xs text-muted-foreground">
@@ -415,10 +416,10 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
               </p>
             )}
             {step === 2 ? (
-              <>
+              <div className="flex flex-col gap-4">
                 <div
-                  className="relative overflow-hidden rounded-xl border bg-muted"
-                  style={{ aspectRatio: "16/9" }}
+                  data-testid="camera-preview"
+                  className="relative mx-auto aspect-[4/3] w-full max-w-[640px] overflow-hidden rounded-2xl bg-black/90"
                 >
                   <video
                     ref={video}
@@ -426,48 +427,33 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
                     muted
                     playsInline
                     aria-label="Câmera para medição"
-                    className="absolute inset-0 h-full w-full object-contain"
+                    className="absolute inset-0 h-full w-full object-cover"
                   />
-                  {live && (
+                  {cameraOn && live && (
                     <PupilOverlay
                       width={live.width}
                       height={live.height}
                       geometry={live.geometry}
                       calibration={mode}
-                      guide
-                      aligned={aligned}
+                      cover
                     />
                   )}
-                  {!live && (
+                  {cameraOn && (
                     <div className="pointer-events-none absolute inset-[10%_25%] rounded-[50%] border-2 border-dashed border-warning" />
                   )}
-                  {countdown !== null && (
-                    <div
-                      className="absolute inset-0 grid place-items-center bg-background/60 text-6xl font-bold"
-                      role="status"
-                    >
-                      {countdown}
+                  {!cameraOn && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-white">
+                      <Camera className="h-12 w-12" aria-hidden="true" />
+                      <p className="text-sm">{cameraPending ? "Solicitando acesso à câmera…" : "Câmera ainda não ativada"}</p>
+                      <Button disabled={cameraPending || photoBusy} onClick={() => void startCamera()}>
+                        Ativar Câmera
+                      </Button>
                     </div>
                   )}
-                </div>
-                <p
-                  role="status"
-                  className={`text-sm ${aligned ? "text-success" : "text-muted-foreground"}`}
-                >
-                  {status}
-                </p>
-                <div className="flex flex-wrap gap-2">
                   <Button
-                    disabled={cameraPending || photoBusy || countdown !== null}
-                    variant="outline"
-                    onClick={() => void startCamera()}
-                  >
-                    <Camera className="h-4 w-4" />
-                    {cameraPending ? "Solicitando câmera…" : "Ativar câmera"}
-                  </Button>
-                  <Button
-                    disabled={cameraPending || !cameraOn || countdown !== null}
-                    variant="outline"
+                    className="absolute right-3 top-3 z-20"
+                    disabled={cameraPending || !cameraOn || countdown !== null || photoBusy}
+                    variant="secondary"
                     onClick={() => {
                       const next = facing === "user" ? "environment" : "user";
                       setFacing(next);
@@ -477,18 +463,32 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
                     <RefreshCw className="h-4 w-4" />
                     Alternar câmera
                   </Button>
+                  {countdown !== null && (
+                    <div className="absolute inset-0 z-30 grid place-items-center bg-background/60 text-6xl font-bold" role="status">
+                      {countdown}
+                    </div>
+                  )}
+                </div>
+                <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
+                  <p role="status" className={`text-sm ${aligned ? "text-success" : "text-muted-foreground"}`}>
+                    {status}
+                  </p>
                   <Button
-                    variant="outline"
-                    disabled={photoBusy || countdown !== null}
-                    onClick={() => file.current?.click()}
+                    className="min-h-12 w-full"
+                    disabled={!cameraOn || countdown !== null || photoBusy}
+                    onClick={takePhoto}
                   >
+                    Capturar Medida
+                  </Button>
+                  <Button variant="outline" disabled={photoBusy || countdown !== null} onClick={() => file.current?.click()}>
                     <Upload className="h-4 w-4" />
-                    Enviar foto frontal
+                    Tirar foto / Enviar imagem
                   </Button>
                   <input
                     ref={file}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/*"
+                    capture="user"
                     aria-label="Foto frontal"
                     className="sr-only"
                     onChange={(e) => {
@@ -496,34 +496,15 @@ export function PupilMeasurement({ clients, onClose, onSave, saving }: Props) {
                       e.target.value = "";
                     }}
                   />
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={timer} onChange={(e) => setTimer(e.target.checked)} disabled={countdown !== null} />
+                    Contagem regressiva de 3 segundos
+                  </label>
+                  <Button variant="ghost" disabled={countdown !== null || photoBusy} onClick={() => { stopCamera(); setStep(1); }}>
+                    Voltar à identificação
+                  </Button>
                 </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={timer}
-                    onChange={(e) => setTimer(e.target.checked)}
-                    disabled={countdown !== null}
-                  />
-                  Contagem regressiva de 3 segundos
-                </label>
-                <Button
-                  className="min-h-12 w-full"
-                  disabled={!cameraOn || (!aligned && tracking !== "manual") || countdown !== null || photoBusy}
-                  onClick={takePhoto}
-                >
-                  Capturar Medida
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={countdown !== null || photoBusy}
-                  onClick={() => {
-                    stopCamera();
-                    setStep(1);
-                  }}
-                >
-                  Voltar à identificação
-                </Button>
-              </>
+              </div>
             ) : (
               capture && (
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_280px]">

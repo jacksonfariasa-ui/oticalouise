@@ -10,6 +10,11 @@
 - [x] Add draggable measurement references, zoom and mandatory operator review before persistent saving.
 - [x] Verify 50 tests, desktop/mobile photo flows, persistent save/view/delete and simulated live-camera capture.
 
+# Pupilômetro capture corrections
+- [x] Separate the centered dark preview from the action bar and keep the guide inside it.
+- [x] Add native-photo fallback, specific camera errors and full-resolution frame capture.
+- [x] Verify desktop/mobile layout, simulated camera switching and image review in both calibration modes.
+
 # Focus NFe authentication
 - [x] Confirm the provider errors, saved environment and current Basic Auth construction without exposing credentials.
 - [x] Separate homologation/production tokens and preserve the existing credential only in its selected environment.

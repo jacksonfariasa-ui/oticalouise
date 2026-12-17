@@ -19,10 +19,40 @@ function openCapture() {
   render(<PupilMeasurement clients={[]} saving={false} onSave={vi.fn()} onClose={vi.fn()} />);
   fireEvent.change(screen.getByRole("combobox", { name: "Nome do cliente" }), { target: { value: "Teste" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuar para captura" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ativar câmera" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ativar Câmera" }));
 }
 
 describe("Abertura da câmera", () => {
+  it("captura nas dimensões reais e avança para revisão sem liberar salvamento automático", async () => {
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,test");
+    openCapture();
+    await screen.findByText(/Câmera ativa, mas o rastreamento está indisponível/);
+    const video = screen.getByLabelText("Câmera para medição");
+    Object.defineProperties(video, { videoWidth: { value: 1280 }, videoHeight: { value: 720 }, readyState: { value: 2 } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Contagem regressiva de 3 segundos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Capturar Medida" }));
+    expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 1280, 720);
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Etapa 3 de 3 · Revisão e salvamento")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar Registro" })).toBeDisabled();
+  });
+  it.each([ ["NotFoundError", /Nenhuma câmera encontrada/], ["SecurityError", /Câmera bloqueada pelo contexto de segurança/] ])("explica %s e mantém alternativa por imagem", async (name, message) => {
+    mocks.getUserMedia.mockRejectedValue(new DOMException("Blocked", name));
+    openCapture();
+    await screen.findByText(message);
+    expect(screen.getByRole("button", { name: "Capturar Medida" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Tirar foto / Enviar imagem" })).toBeEnabled();
+  });
+  it("encerra o stream anterior antes de alternar", async () => {
+    openCapture();
+    await screen.findByText(/Câmera ativa, mas o rastreamento está indisponível/);
+    fireEvent.click(screen.getByRole("button", { name: "Alternar câmera" }));
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mocks.getUserMedia).toHaveBeenCalledTimes(2));
+    await screen.findByText(/Câmera ativa, mas o rastreamento está indisponível/);
+  });
   it("mantém a câmera ligada e permite revisão manual quando o modelo falha", async () => {
     openCapture();
     await screen.findByText(/Câmera ativa, mas o rastreamento está indisponível/);

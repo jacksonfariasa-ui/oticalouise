@@ -13,6 +13,7 @@ type Props = {
   onChange?: (value: EyeGeometry) => void;
   guide?: boolean;
   aligned?: boolean;
+  cover?: boolean;
 };
 const labels: Record<string, string> = {
   od: "Pupila OD",
@@ -35,6 +36,7 @@ export function PupilOverlay({
   onChange,
   guide,
   aligned,
+  cover,
 }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<keyof EyeGeometry | null>(null);
@@ -62,6 +64,7 @@ export function PupilOverlay({
     <svg
       ref={ref}
       viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio={cover ? "xMidYMid slice" : "xMidYMid meet"}
       className="absolute inset-0 h-full w-full text-primary"
       aria-label="Marcações das pupilas e referências"
       onPointerMove={move}
