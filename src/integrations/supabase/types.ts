@@ -21,9 +21,15 @@ export type Database = {
           created_by: string | null
           dados: NonNullable<Json>
           id: string
+          mp_payment_id: string | null
           numero: string
+          payment_provider: string | null
+          payment_status: string | null
+          pix_qr_code: string | null
+          pix_qr_code_base64: string | null
           tipo: string
           total: number
+          txid: string | null
         }
         ComputedFields: never
         Insert: {
@@ -32,9 +38,15 @@ export type Database = {
           created_by?: string | null
           dados?: NonNullable<Json>
           id?: string
+          mp_payment_id?: string | null
           numero: string
+          payment_provider?: string | null
+          payment_status?: string | null
+          pix_qr_code?: string | null
+          pix_qr_code_base64?: string | null
           tipo: string
           total?: number
+          txid?: string | null
         }
         Update: {
           cliente_id?: string
@@ -42,9 +54,15 @@ export type Database = {
           created_by?: string | null
           dados?: NonNullable<Json>
           id?: string
+          mp_payment_id?: string | null
           numero?: string
+          payment_provider?: string | null
+          payment_status?: string | null
+          pix_qr_code?: string | null
+          pix_qr_code_base64?: string | null
           tipo?: string
           total?: number
+          txid?: string | null
         }
         Relationships: [
           {
@@ -338,6 +356,68 @@ export type Database = {
           url_pdf?: string
           url_xml?: string
           valor?: number
+        }
+        Relationships: []
+      }
+      payment_config: {
+        Row: {
+          ambiente: string
+          ativo: boolean
+          certificado: string
+          chave_pix: string
+          chave_privada: string
+          client_id: string
+          client_secret: string
+          descricao: string
+          expiracao_minutos: number
+          provider: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ambiente?: string
+          ativo?: boolean
+          certificado?: string
+          chave_pix?: string
+          chave_privada?: string
+          client_id?: string
+          client_secret?: string
+          descricao?: string
+          expiracao_minutos?: number
+          provider: string
+          updated_at?: string
+        }
+        Update: {
+          ambiente?: string
+          ativo?: boolean
+          certificado?: string
+          chave_pix?: string
+          chave_privada?: string
+          client_id?: string
+          client_secret?: string
+          descricao?: string
+          expiracao_minutos?: number
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payment_gateway_global: {
+        Row: {
+          gateway_padrao: string
+          id: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          gateway_padrao?: string
+          id?: number
+          updated_at?: string
+        }
+        Update: {
+          gateway_padrao?: string
+          id?: number
+          updated_at?: string
         }
         Relationships: []
       }
