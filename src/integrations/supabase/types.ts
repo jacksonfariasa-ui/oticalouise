@@ -470,7 +470,31 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      empresa_config_publica: {
+        Row: {
+          cor_primaria: string | null
+          id: number | null
+          logo_url: string | null
+          nome: string | null
+          slogan: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cor_primaria?: string | null
+          id?: number | null
+          logo_url?: string | null
+          nome?: string | null
+          slogan?: string | null
+        }
+        Update: {
+          cor_primaria?: string | null
+          id?: number | null
+          logo_url?: string | null
+          nome?: string | null
+          slogan?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       equipe_filiais: {
@@ -488,6 +512,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      pode_acessar_dados_salvos: { Args: { _chave: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "gerente" | "vendedor" | "tecnico"

@@ -23,7 +23,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const empresa = useEmpresa();
+  const empresa = useEmpresa(true);
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [msg, setMsg] = useState<{ t: "erro" | "ok"; m: string } | null>(null);

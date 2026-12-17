@@ -13,17 +13,33 @@ export const EMPRESA_PADRAO: Empresa = {
   logo_url: null, cor_primaria: null,
 };
 
+export const empresaPublicaQuery = {
+  queryKey: ["empresa-publica"],
+  queryFn: async (): Promise<Empresa> => {
+    const { data, error } = await supabase.from("empresa_config_publica").select("nome, slogan, logo_url, cor_primaria").eq("id", 1).maybeSingle();
+    if (error) throw error;
+    return data ? {
+      ...EMPRESA_PADRAO,
+      ...data,
+      nome: data.nome ?? EMPRESA_PADRAO.nome,
+      slogan: data.slogan ?? EMPRESA_PADRAO.slogan,
+    } : EMPRESA_PADRAO;
+  },
+  staleTime: 60_000,
+};
+
 export const empresaQuery = {
   queryKey: ["empresa"],
   queryFn: async (): Promise<Empresa> => {
-    const { data } = await supabase.from("empresa_config").select("nome, slogan, cnpj, telefone, email, endereco, logo_url, cor_primaria").eq("id", 1).maybeSingle();
+    const { data, error } = await supabase.from("empresa_config").select("nome, slogan, cnpj, telefone, email, endereco, logo_url, cor_primaria").eq("id", 1).maybeSingle();
+    if (error) throw error;
     return data ?? EMPRESA_PADRAO;
   },
   staleTime: 60_000,
 };
 
-export function useEmpresa() {
-  const { data } = useQuery(empresaQuery);
+export function useEmpresa(publica = false) {
+  const { data } = useQuery(publica ? empresaPublicaQuery : empresaQuery);
   const e = data ?? EMPRESA_PADRAO;
   return useMemo(() => ({ ...e, logo: e.logo_url || logoPadrao.url }), [e]);
 }
@@ -32,7 +48,7 @@ const VARS = ["--primary", "--ring", "--chart-1", "--sidebar", "--sidebar-accent
 
 /** Applies the admin-chosen main color to the whole interface. */
 export function ThemeFromEmpresa() {
-  const { cor_primaria } = useEmpresa();
+  const { cor_primaria } = useEmpresa(true);
   useEffect(() => {
     const s = document.documentElement.style;
     if (!cor_primaria || !/^#[0-9a-f]{6}$/i.test(cor_primaria)) { VARS.forEach((v) => s.removeProperty(v)); return; }

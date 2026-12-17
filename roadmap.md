@@ -10,3 +10,9 @@
 - [x] Correct host selection for historical notes and add a no-issuance connection test.
 - [x] Run focused tests and verify the fiscal configuration flow.
 - [ ] Owner must supply valid Focus NFe credentials for each environment; the saved production credential is still rejected by Focus NFe.
+
+# Selected access-control findings
+- [x] Identify only the six selected permissive access rules and their application flows.
+- [x] Restrict customer, sales, invoice, branch and operational-data access by role or owner.
+- [ ] Keep public branding available without exposing administrative company contacts.
+- [ ] Verify the new rules and mark only the selected findings as fixed.
