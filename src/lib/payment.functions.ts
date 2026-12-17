@@ -208,7 +208,19 @@ export const createPixPayment = createServerFn({ method: "POST" })
 export const verificarStatusPix = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { txid?: string; paymentId?: string; provider: string }) => d)
-  .handler(async () => {
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.txid) {
+      const { data: venda } = await (supabaseAdmin as any)
+        .from("cliente_vendas")
+        .select("payment_status")
+        .eq("txid", data.txid)
+        .maybeSingle();
+
+      if (venda && (venda.payment_status === "pago" || venda.payment_status === "approved" || venda.payment_status === "CONCLUIDA")) {
+        return { status: "pago" };
+      }
+    }
     return { status: "pendente" };
   });
 

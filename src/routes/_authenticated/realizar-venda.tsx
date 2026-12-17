@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { clientOptions } from "@/lib/client-data";
 import { catalogOptions } from "@/lib/sale-catalog";
-import { getPaymentSettings, createPixPayment } from "@/lib/payment.functions";
+import { getPaymentSettings, createPixPayment, verificarStatusPix } from "@/lib/payment.functions";
 import { DataError, DataNotFound } from "@/components/RouteFeedback";
 import { TablePager } from "@/components/TablePager";
 import { useTablePage } from "@/hooks/use-table-page";
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/_authenticated/realizar-venda")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: async ({ context }) => { await Promise.all([context.queryClient.ensureQueryData(clientOptions), context.queryClient.ensureQueryData(catalogOptions)]); },
+  loader: async ({ context }) => { await Promise.all([(context as any).queryClient.ensureQueryData(clientOptions), (context as any).queryClient.ensureQueryData(catalogOptions)]); },
   errorComponent: DataError,
   notFoundComponent: DataNotFound,
   component: RealizarVenda,
@@ -68,6 +68,7 @@ function RealizarVenda() {
   const { nome } = useAuth();
   const qc = useQueryClient();
   const createPix = useServerFn(createPixPayment);
+  const verificarStatus = useServerFn(verificarStatusPix);
   const { data: paymentSettings } = useQuery({ queryKey: ["payment-settings"], queryFn: () => getPaymentSettings() });
 
   const mpAtivo = paymentSettings?.mercadopago?.ativo;
@@ -126,6 +127,7 @@ function RealizarVenda() {
   const [anexo, setAnexo] = useState<Documento["anexo"]>();
   const [lendoReceita, setLendoReceita] = useState(false);
   const [gerandoPix, setGerandoPix] = useState(false);
+  const [segundosRestantes, setSegundosRestantes] = useState<number>(1800);
   const [pixModalData, setPixModalData] = useState<{
     provider: 'mercadopago' | 'santander';
     txid: string;
@@ -134,6 +136,39 @@ function RealizarVenda() {
     expiresAt: string;
     total: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (!pixModalData) return;
+    const diff = Math.max(0, Math.floor((new Date(pixModalData.expiresAt).getTime() - Date.now()) / 1000));
+    setSegundosRestantes(diff > 0 ? diff : 1800);
+
+    const timer = setInterval(() => {
+      setSegundosRestantes((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await verificarStatus({ data: { txid: pixModalData.txid, paymentId: pixModalData.paymentId, provider: pixModalData.provider } });
+        if (res.status === "pago") {
+          toast.success("Pagamento Pix confirmado automaticamente!");
+          confirmarPedidoPixAprovado();
+        }
+      } catch (e) {
+        // ignore
+      }
+    }, 5000);
+
+    return () => {
+      clearInterval(timer);
+      clearInterval(interval);
+    };
+  }, [pixModalData]);
+
+  const fmtTempo = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
 
   useEffect(() => {
     if (PAGAMENTOS.length > 0 && !PAGAMENTOS.includes(pagamento)) {
@@ -497,9 +532,12 @@ function RealizarVenda() {
                 </div>
               </div>
 
-              <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground flex items-center justify-center gap-2">
-                <Clock className="h-4 w-4 text-primary animate-pulse" />
-                <span>Aguardando pagamento... (Status em tempo real)</span>
+              <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-primary animate-pulse" />
+                  <span>Aguardando pagamento...</span>
+                </div>
+                <span className="font-mono font-bold text-primary">Expira em {fmtTempo(segundosRestantes)}</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 pt-2">
