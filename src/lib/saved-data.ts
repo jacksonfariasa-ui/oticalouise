@@ -21,7 +21,7 @@ const writes = new Map<string, Promise<void>>();
 export function saveList<T>(key: string, list: T[]): Promise<void> {
   const previous = writes.get(key) ?? Promise.resolve();
   const next = previous.catch(() => {}).then(async () => {
-    const { error } = await supabase.from("dados_salvos").upsert({ chave: key, dados: list as unknown as Json, updated_at: new Date().toISOString() });
+    const { error } = await supabase.from("dados_salvos").upsert({ chave: key, dados: list as unknown as NonNullable<Json>, updated_at: new Date().toISOString() });
     if (error) throw error;
   });
   writes.set(key, next);

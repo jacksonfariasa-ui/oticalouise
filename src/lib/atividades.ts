@@ -27,7 +27,7 @@ export function registrarAtividade(texto: string) {
     const { data } = await supabase.from("dados_salvos").select("dados").eq("chave", CHAVE_ATIVIDADES).maybeSingle();
     const atual = data && Array.isArray(data.dados) ? (data.dados as Atividade[]) : [];
     const nova = [{ quando: new Date().toISOString(), quem, texto }, ...atual].slice(0, LIMITE);
-    await supabase.from("dados_salvos").upsert({ chave: CHAVE_ATIVIDADES, dados: nova as unknown as Json, updated_at: new Date().toISOString() });
+    await supabase.from("dados_salvos").upsert({ chave: CHAVE_ATIVIDADES, dados: nova as unknown as NonNullable<Json>, updated_at: new Date().toISOString() });
   }).catch(() => {});
 }
 

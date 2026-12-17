@@ -117,7 +117,7 @@ function salvarManual() {
     const dados: Record<string, Manual> = Object.fromEntries(state.map((u) => [u.id, {
       meta: u.meta, vendasLista: u.vendasLista.filter((v) => v.id > 0), osLista: u.osLista.filter((o) => o.id > 0), estoqueLista: u.estoqueLista,
     }]));
-    void supabase.from("dados_salvos").upsert({ chave: CHAVE_MANUAL, dados: [dados] as unknown as Json, updated_at: new Date().toISOString() });
+    void supabase.from("dados_salvos").upsert({ chave: CHAVE_MANUAL, dados: [dados] as unknown as NonNullable<Json>, updated_at: new Date().toISOString() });
   }, 600);
 }
 

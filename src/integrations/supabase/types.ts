@@ -19,17 +19,18 @@ export type Database = {
           cliente_id: string
           created_at: string
           created_by: string | null
-          dados: Json
+          dados: NonNullable<Json>
           id: string
           numero: string
           tipo: string
           total: number
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           created_at?: string
           created_by?: string | null
-          dados?: Json
+          dados?: NonNullable<Json>
           id?: string
           numero: string
           tipo: string
@@ -39,7 +40,7 @@ export type Database = {
           cliente_id?: string
           created_at?: string
           created_by?: string | null
-          dados?: Json
+          dados?: NonNullable<Json>
           id?: string
           numero?: string
           tipo?: string
@@ -66,6 +67,7 @@ export type Database = {
           nome: string
           telefone: string
         }
+        ComputedFields: never
         Insert: {
           cidade?: string
           cpf?: string
@@ -91,19 +93,20 @@ export type Database = {
       dados_salvos: {
         Row: {
           chave: string
-          dados: Json
+          dados: NonNullable<Json>
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           chave: string
-          dados?: Json
+          dados?: NonNullable<Json>
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           chave?: string
-          dados?: Json
+          dados?: NonNullable<Json>
           updated_at?: string
           updated_by?: string | null
         }
@@ -122,6 +125,7 @@ export type Database = {
           telefone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cnpj?: string
           cor_primaria?: string | null
@@ -162,6 +166,7 @@ export type Database = {
           telefone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cidade?: string
           cnpj?: string
@@ -213,9 +218,12 @@ export type Database = {
           serie_nfce: string
           serie_nfe: string
           token: string
+          token_homologacao: string
+          token_producao: string
           uf: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           aliquota_iss?: number
           ambiente?: string
@@ -238,6 +246,8 @@ export type Database = {
           serie_nfce?: string
           serie_nfe?: string
           token?: string
+          token_homologacao?: string
+          token_producao?: string
           uf?: string
           updated_at?: string
         }
@@ -263,6 +273,8 @@ export type Database = {
           serie_nfce?: string
           serie_nfe?: string
           token?: string
+          token_homologacao?: string
+          token_producao?: string
           uf?: string
           updated_at?: string
         }
@@ -276,7 +288,7 @@ export type Database = {
           cliente_nome: string
           created_at: string
           created_by: string | null
-          dados: Json
+          dados: NonNullable<Json>
           id: string
           mensagem: string
           numero: string
@@ -288,6 +300,7 @@ export type Database = {
           url_xml: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           ambiente?: string
           chave?: string
@@ -295,7 +308,7 @@ export type Database = {
           cliente_nome?: string
           created_at?: string
           created_by?: string | null
-          dados?: Json
+          dados?: NonNullable<Json>
           id?: string
           mensagem?: string
           numero?: string
@@ -314,7 +327,7 @@ export type Database = {
           cliente_nome?: string
           created_at?: string
           created_by?: string | null
-          dados?: Json
+          dados?: NonNullable<Json>
           id?: string
           mensagem?: string
           numero?: string
@@ -337,6 +350,7 @@ export type Database = {
           id: string
           nome: string
         }
+        ComputedFields: never
         Insert: {
           acessos?: string[] | null
           created_at?: string
@@ -361,6 +375,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -379,7 +394,7 @@ export type Database = {
     }
     Functions: {
       equipe_filiais: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           filial: string
           nome: string

@@ -1,4 +1,5 @@
 export type TipoNota = "nfce" | "nfe" | "nfse";
+export type AmbienteFiscal = "homologacao" | "producao";
 export const TIPOS_NOTA: { value: TipoNota; label: string; desc: string }[] = [
   { value: "nfce", label: "NFC-e (cupom)", desc: "Venda no balcão para consumidor final" },
   { value: "nfe", label: "NF-e (produto)", desc: "Nota completa de venda de produtos" },
@@ -11,10 +12,19 @@ export const STATUS_NOTA: Record<string, string> = {
 export type ItemNota = { codigo: string; descricao: string; qtd: number; preco: number; ncm?: string; cfop?: string };
 export type ClienteNota = { nome: string; doc: string; email?: string };
 export type ConfigFiscal = {
+  ambiente: AmbienteFiscal; token_homologacao: string; token_producao: string;
   cnpj: string; razao_social: string; inscricao_estadual: string; inscricao_municipal: string; regime_tributario: string;
   uf: string; codigo_municipio: string; serie_nfe: string; serie_nfce: string; cfop_padrao: string; ncm_padrao: string;
   cst_padrao: string; codigo_servico: string; aliquota_iss: number; csc_id: string; csc_token: string;
 };
+
+export const ambienteFiscal = (valor: unknown): AmbienteFiscal => valor === "producao" ? "producao" : "homologacao";
+export const focusBaseUrl = (ambiente: unknown) => ambienteFiscal(ambiente) === "producao" ? "https://api.focusnfe.com.br" : "https://homologacao.focusnfe.com.br";
+export function tokenDoAmbiente(c: Pick<Partial<ConfigFiscal>, "token_homologacao" | "token_producao">, ambiente: unknown): string {
+  return (ambienteFiscal(ambiente) === "producao" ? c.token_producao : c.token_homologacao)?.trim() ?? "";
+}
+/** Focus NFe expects the token as the Basic Auth username and an empty password. */
+export const autenticacaoFocus = (token: string) => "Basic " + btoa(`${token.trim()}:`);
 
 const so = (s: string) => (s || "").replace(/\D/g, "");
 const PAG: Record<string, string> = { Dinheiro: "01", "Cartão de crédito": "03", "Cartão de débito": "04", Crediário: "05", Boleto: "15", Pix: "17" };
@@ -22,9 +32,10 @@ export const codigoPagamento = (p: string) => PAG[p] ?? "99";
 export const totalNota = (itens: ItemNota[]) => Math.round(itens.reduce((s, i) => s + i.qtd * i.preco, 0) * 100) / 100;
 
 /** Lists what is still missing before a note of this type can be issued. */
-export function pendencias(c: Partial<ConfigFiscal> & { token?: string }, tipo: TipoNota): string[] {
+export function pendencias(c: Partial<ConfigFiscal>, tipo: TipoNota): string[] {
   const p: string[] = [];
-  if (!c.token) p.push("Chave de acesso do emissor");
+  const ambiente = ambienteFiscal(c.ambiente);
+  if (!tokenDoAmbiente(c, ambiente)) p.push(`Token de ${ambiente === "producao" ? "produção" : "homologação"} da Focus NFe`);
   if (so(c.cnpj ?? "").length !== 14) p.push("CNPJ da empresa");
   if (!c.razao_social) p.push("Razão social");
   if (tipo !== "nfse" && !c.inscricao_estadual) p.push("Inscrição estadual");

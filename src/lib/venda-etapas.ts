@@ -9,7 +9,7 @@ const somarMeses = (d: string, n: number) => { const x = new Date(d + "T12:00:00
 async function editar(chave: string, fn: (l: Reg[]) => Reg[]) {
   const { data } = await supabase.from("dados_salvos").select("dados").eq("chave", chave).maybeSingle();
   const atual = data && Array.isArray(data.dados) ? (data.dados as Reg[]) : [];
-  const { error } = await supabase.from("dados_salvos").upsert({ chave, dados: fn(atual) as unknown as Json, updated_at: new Date().toISOString() });
+  const { error } = await supabase.from("dados_salvos").upsert({ chave, dados: fn(atual) as unknown as NonNullable<Json>, updated_at: new Date().toISOString() });
   if (error) throw error;
 }
 const novoId = (l: Reg[]) => l.reduce((m, r) => Math.max(m, Number(r["_id"]) || 0), 0) + 1;

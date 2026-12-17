@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
-import { FileCheck2, Save, ShieldCheck, TriangleAlert } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { FileCheck2, PlugZap, Save, ShieldCheck, TriangleAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { registrarAtividade } from "@/lib/atividades";
 import { pendencias, TIPOS_NOTA } from "@/lib/nota-fiscal";
+import { testarConexaoFiscal } from "@/lib/nota-fiscal.functions";
 
 type Cfg = Record<string, string | number | null>;
 type Campo = { k: string; label: string; ph?: string; tipo?: string; dica?: string };
 const GRUPOS: { titulo: string; desc: string; campos: Campo[] }[] = [
-  { titulo: "Emissor de notas", desc: "Chave de acesso do serviço contratado (Focus NFe).", campos: [
-    { k: "token", label: "Chave de acesso (token)", ph: "Cole aqui o token do painel do emissor", tipo: "password" },
+  { titulo: "Emissor de notas", desc: "A Focus NFe usa um token diferente para cada ambiente. Cole apenas o token, sem 'Basic' e sem senha.", campos: [
+    { k: "token_homologacao", label: "Token de homologação (testes)", ph: "Token de homologação no painel da Focus NFe", tipo: "password", dica: "Usado somente quando o ambiente Teste está selecionado." },
+    { k: "token_producao", label: "Token de produção (notas oficiais)", ph: "Token de produção no painel da Focus NFe", tipo: "password", dica: "Usado somente quando o ambiente Produção está selecionado." },
     { k: "certificado_validade", label: "Validade do certificado A1", tipo: "date", dica: "O certificado é enviado direto no painel do emissor." },
   ] },
   { titulo: "Dados fiscais da empresa", desc: "Como aparecem no cartão CNPJ.", campos: [
@@ -41,19 +44,38 @@ export function FiscalConfig() {
   const [f, setF] = useState<Cfg>({});
   const [msg, setMsg] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [testando, setTestando] = useState(false);
+  const [teste, setTeste] = useState<{ ok: boolean; mensagem: string } | null>(null);
+  const testarConexao = useServerFn(testarConexaoFiscal);
 
   useEffect(() => { supabase.from("fiscal_config").select("*").eq("id", 1).maybeSingle().then(({ data }) => data && setF(data as Cfg)); }, []);
-  const set = (k: string, v: string) => setF({ ...f, [k]: v });
+  const set = (k: string, v: string) => { setF({ ...f, [k]: v }); setTeste(null); };
 
   async function salvar() {
     setSalvando(true); setMsg("");
     const { id: _id, ...rest } = f;
-    const dados = { ...rest, aliquota_iss: Number(f["aliquota_iss"]) || 0, certificado_validade: f["certificado_validade"] || null, updated_at: new Date().toISOString() };
+    const dados = {
+      ...rest,
+      token_homologacao: String(f["token_homologacao"] ?? "").trim(),
+      token_producao: String(f["token_producao"] ?? "").trim(),
+      aliquota_iss: Number(f["aliquota_iss"]) || 0,
+      certificado_validade: f["certificado_validade"] || null,
+      updated_at: new Date().toISOString(),
+    };
     const { error } = await supabase.from("fiscal_config").update(dados as never).eq("id", 1);
     setSalvando(false);
     if (error) return setMsg("Erro ao salvar: " + error.message);
+    setF({ ...f, ...dados });
+    setTeste(null);
     registrarAtividade("Fiscal: alterou a configuração de notas fiscais");
     setMsg("Configuração fiscal salva.");
+  }
+
+  async function testar() {
+    setTestando(true); setTeste(null); setMsg("");
+    try { setTeste(await testarConexao()); }
+    catch (e) { setTeste({ ok: false, mensagem: (e as Error).message }); }
+    finally { setTestando(false); }
   }
 
   const venc = f["certificado_validade"] ? Math.ceil((new Date(String(f["certificado_validade"]) + "T12:00:00").getTime() - Date.now()) / 864e5) : null;
@@ -116,10 +138,13 @@ export function FiscalConfig() {
         ))}
       </div>
 
-      <div className="mt-5 flex items-center gap-3">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
         <button disabled={salvando} onClick={salvar} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"><Save className="h-4 w-4" />{salvando ? "Salvando…" : "Salvar configuração fiscal"}</button>
+        <button disabled={testando} onClick={testar} className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold disabled:opacity-60"><PlugZap className="h-4 w-4" />{testando ? "Testando…" : "Testar conexão"}</button>
         {msg && <span className="text-sm text-muted-foreground">{msg}</span>}
       </div>
+      <p className="mt-2 text-xs text-muted-foreground">Salve antes de testar. O teste usa o ambiente selecionado, não emite nota e não altera documentos existentes.</p>
+      {teste && <div role="status" className={`mt-3 rounded-md border p-3 text-sm ${teste.ok ? "border-primary/40 text-primary" : "border-destructive/40 text-destructive"}`}>{teste.mensagem}</div>}
     </section>
   );
 }
